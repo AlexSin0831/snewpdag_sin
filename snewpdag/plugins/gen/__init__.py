@@ -23,6 +23,7 @@ from .TrueDist import TrueDist
 
 from .NeutrinoArrivalTime import NeutrinoArrivalTime
 from .TimeOffset import TimeOffset
+from .TimeDiffResidualPlot import TimeDiffResidualPlot
 from .DetectorTime import DetectorTime
 
 from .GenPoint import GenPoint
@@ -34,3 +35,4 @@ from .TrueTimes import TrueTimes
 from .SmearTimes import SmearTimes
 
 from .Uniform import Uniform
+from .GaussianPeak import GaussianPeak

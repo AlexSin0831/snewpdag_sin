@@ -67,7 +67,7 @@ def lnJ_table_generator(nmax, mmax, a, b, p, q, lower_bound):
   
   return lnJ_table
 
-class PoissonLagLikelihood_v8(Node):
+class PoissonLagLikelihood_v9(Node):
   """Evaluate the likelihood for one histogram pair at one guessed lag."""
 
   def __init__(self, in_hist_field, out_field, **kwargs):
