@@ -13,4 +13,4 @@ from .Hist1D import Hist1D
 from .MultiPlot import MultiPlot
 from .PickleOutput import PickleOutput
 from .JsonOutput import JsonOutput
-
+from .MCOutput import MCOutput

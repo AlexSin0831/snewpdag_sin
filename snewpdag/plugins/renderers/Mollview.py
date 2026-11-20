@@ -78,7 +78,7 @@ class Mollview(Node):
       if exists2:
         dec_d = np.degrees(dec)
       if exists1 and exists2:
-        hp.projplot(ra_d, dec_d, 'c*', ms=15, lonlat=True)
+        hp.projplot(ra_d, dec_d, 'c*', ms=15, lonlat=True) # Put a star to denote the true supernova direction
       hp.graticule()
       plt.savefig(fname)
       plt.close()
