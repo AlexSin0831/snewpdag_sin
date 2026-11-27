@@ -208,8 +208,9 @@ class DiffPointing(Node):
     m -= chi2_min
     data['map'] = m
     data['ndof'] = 2
-    data['map_zeroes'] = np.flatnonzero(m == 0.0)
-    logging.info('{}: chi2={}, chi2_min={}'.format(self.name, m[1125]+chi2_min, chi2_min))
+    data['map_zeroes'] = np.flatnonzero(m == 0.0) #best location
+    logging.info('%s: best pixel(s)=%s, chi2_min=%s',
+                 self.name, data['map_zeroes'], chi2_min)
     return data
 
   def alert(self, data):

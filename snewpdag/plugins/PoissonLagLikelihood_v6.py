@@ -70,8 +70,6 @@ class PoissonLagLikelihood_v6(Node):
     self.bg_1 = kwargs.pop('bg_1', 0.0)
     self.bg_2 = kwargs.pop('bg_2', 0.0)
     self.lnJ_table_cache = {}
-    self.ln_factorial_cache = np.asarray([0.0], dtype=np.float64)
-    self.ln_factorial_cache.flags.writeable = False
     super().__init__(**kwargs)
 
   def retrieve_lnJ_table(self, nmax, mmax, a, b, p, q):

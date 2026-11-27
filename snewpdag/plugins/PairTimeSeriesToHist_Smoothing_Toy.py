@@ -1,6 +1,6 @@
 """
 PairTimeSeriesToHist_Smoothing_Toy: build aligned SOFT histogram pairs for one lag or a list of lags.
-                                    using Gaussian normal distribution of the smoothing kernel. 
+                                    using Gaussian normal distribution as the smoothing kernel. 
 
 configuration: 
     in_ts1_field / in_hist1_field : field name of the TimeSeries / Histogram of det1
@@ -24,8 +24,6 @@ configuration:
 """
 
 import numpy as np
-from scipy.special import erf, erfc
-import scipy.integrate as integrate 
 
 from snewpdag.dag import Node
 from snewpdag.dag.lib import fetch_field, store_field

@@ -1,10 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
 # model can be s27 or s11
 
-cd /Users/alexsin/Desktop/SURE/snewpdag
-mkdir -p output
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "${PROJECT_ROOT}"
+mkdir -p output .mplconfig
+export MPLCONFIGDIR="${PROJECT_ROOT}/.mplconfig"
+if [[ -f "${PROJECT_ROOT}/venv/bin/activate" ]]; then
+  source "${PROJECT_ROOT}/venv/bin/activate"
+fi
 
 python -m snewpdag.trials.Simple Control -n 10 | \
-env MPLCONFIGDIR=/private/tmp/snewpdag-mpl \
+env MPLCONFIGDIR="${MPLCONFIGDIR}" \
     TAG=fe6_try \
     MODEL=s27 \
     SPECIES=ibd \

@@ -1,36 +1,48 @@
 #!/bin/bash
 set -euo pipefail
 
-cd /Users/alexsin/Desktop/SURE/snewpdag
-mkdir -p output /private/tmp/snewpdag-mpl
+# Optional arguments: initial seed, run tag.
+export SEED="${1:-2000}"
+export TAG="${2:-poisson_skymap_single_toy}"
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "${PROJECT_ROOT}"
+if [[ -f "${PROJECT_ROOT}/venv/bin/activate" ]]; then
+  source "${PROJECT_ROOT}/venv/bin/activate"
+fi
+
+OUTPUT_DIR="${PROJECT_ROOT}/output"
+export MPLCONFIGDIR="${OUTPUT_DIR}/.mplconfig"
+export MPLBACKEND=Agg
+mkdir -p "${OUTPUT_DIR}" "${MPLCONFIGDIR}"
+
+# Physical settings used by the CSV.
+export MODEL=s27 SPECIES=ibd CHANNEL=ibd
+export RA=60.0 DEC=30.0 EPOCH_BASE=1635744156.328
+export YIELD_IC=660000 YIELD_SK=7800 YIELD_SNOPLUS=280 YIELD_JUNO=7200
+export BG_IC=1476000 BG_SK=0.1 BG_SNOPLUS=0.001 BG_JUNO=0.0015
+export SEN_IC=94285 SEN_SK=1114 SEN_SNOPLUS=40 SEN_JUNO=1029
+export DISTANCE=10 BIN_WIDTH=0.002
+export WINDOW_START=-0.6 WINDOW_STOP=8.6
+read -r WINDOW_SIZE WINDOW_NBINS < <(
+  python - "${WINDOW_START}" "${WINDOW_STOP}" "${BIN_WIDTH}" <<'PY'
+import sys
+from decimal import Decimal
+
+start, stop, bin_width = map(Decimal, sys.argv[1:])
+if not all(value.is_finite() for value in (start, stop, bin_width)):
+    raise SystemExit('Window endpoints and bin width must be finite.')
+if stop <= start or bin_width <= 0:
+    raise SystemExit('WINDOW_STOP must exceed WINDOW_START, and BIN_WIDTH must be positive.')
+size = stop - start
+nbins = size / bin_width
+if nbins != nbins.to_integral_value():
+    raise SystemExit('The window duration must be an integer multiple of BIN_WIDTH.')
+print(size, int(nbins))
+PY
+)
+export WINDOW_SIZE WINDOW_NBINS
+export SIGMA_GND=0.01 IMPACT_RANGE=0.05 CACHE_HIST1=True
 
 python -m snewpdag.trials.Simple Control -n 1 | \
-env MPLCONFIGDIR=/private/tmp/snewpdag-mpl \
-    TAG=poisson_skymap_single \
-    MODEL=s27 \
-    SPECIES=ibd \
-    CHANNEL=ibd \
-    RA=60.0 \
-    DEC=30.0 \
-    EPOCH_BASE=1635744156.328 \
-    YIELD_IC=660000 \
-    YIELD_SK=7800 \
-    YIELD_SNOPLUS=280 \
-    YIELD_JUNO=7200 \
-    BG_IC=1476000 \
-    BG_SK=0.1 \
-    BG_SNOPLUS=0.001 \
-    BG_JUNO=0.0015 \
-    SEN_IC=94285 \
-    SEN_SK=1114 \
-    SEN_SNOPLUS=40 \
-    SEN_JUNO=1029 \
-    DISTANCE=10 \
-    BIN_WIDTH=0.002 \
-    WINDOW_START=-0.5 \
-    WINDOW_SIZE=2.0 \
-    SIGMA_GND=0.005 \
-    IMPACT_RANGE=2.0 \
-    CACHE_HIST1=True \
-python -m snewpdag --jsonlines --seed 2000 --log INFO \
+python -m snewpdag --jsonlines --seed "${SEED}" --log INFO \
     snewpdag/data/poisson_config_single_toy.csv

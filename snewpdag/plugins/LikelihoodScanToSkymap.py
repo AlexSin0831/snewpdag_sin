@@ -6,12 +6,15 @@ configuration:
     out_field      : field name of the skymap for Mollview
     in_nside_field : field name of nside (default: trials/sn_nside)
     nside          : fallback resolution when the payload has no nside
-    mode           : rescaled (default), delta_log_likelihood, or relative_likelihood
+    mode           : rescaled (default), delta_log_likelihood, relative_likelihood,
+                     or likelihood_ratio
 
 The map rescales finite log likelihoods from 0 (lowest) to 100 (highest).
 When all finite log likelihoods are equal, their pixels get 100.
 Missing pixels and non-finite log likelihoods are marked with healpy.UNSEEN.
 relative_likelihood = exp(logL - max(logL)); it is not a normalized probability.
+For likelihood_ratio, require a complete, finite scan and return the statistic
+2 * (max(logL) - logL) and the tied best-fit pixels in map_zeroes.
 """
 
 import logging
@@ -30,7 +33,8 @@ class LikelihoodScanToSkymap(Node):
         self.in_nside_field = kwargs.pop('in_nside_field', 'trials/sn_nside')
         self.nside = kwargs.pop('nside', None)
         self.mode = kwargs.pop('mode', 'rescaled')
-        if self.mode not in ('rescaled', 'delta_log_likelihood', 'relative_likelihood'):
+        if self.mode not in ('rescaled', 'delta_log_likelihood', 'relative_likelihood',
+                            'likelihood_ratio'):
             raise ValueError('Unknown likelihood map mode.')
         super().__init__(**kwargs)
 
@@ -67,6 +71,20 @@ class LikelihoodScanToSkymap(Node):
             return False
 
         finite = np.isfinite(likelihoods)
+        if self.mode == 'likelihood_ratio':
+            if pixels.size != npix or not finite.all():
+                logging.warning('%s: Confidence calibration requires a complete, finite scan.', self.name)
+                return False
+            statistic = 2 * (likelihoods.max() - likelihoods)
+            if not np.isfinite(statistic).all():
+                logging.warning('%s: Non-finite likelihood-ratio statistic.', self.name)
+                return False
+            skymap = np.empty(npix)
+            skymap[pixels] = statistic
+            store_field(data, self.out_field, skymap)
+            data['map_zeroes'] = np.flatnonzero(skymap == 0)
+            return True
+
         if not finite.any():
             logging.warning('%s: No finite log likelihoods to plot.', self.name)
             return False

@@ -1,6 +1,7 @@
 """
 LikelihoodScanToDts: Convert a likelihood scan summary into one entry of the
                      dts payload used by DiffPointing.
+                     Calculate the standard error by using 2nd derivative method
 
 configuration:
   input_field                    : field name of the results from LikelihoodScanCollector
@@ -19,11 +20,11 @@ configuration:
   min_variance                   : lower bound for the output variance
   variance_mode                  : plot / detector_db
   covariance_mode                : diagonal / detector_db 
-  detector_location              : detector database filename. Required when
-                                   covariance_mode is detector_db.
-  bias                           : timing bias in dt, as a number or payload field. Default is 0.0.
-  allow_boundary                 : allow a best lag on the edge of the scan.
-                                   Default is False.
+  bias                           : number
+  detector_location              : detector database filename. (Required when covariance_mode is detector_db)                
+  allow_boundary                 : allow a best lag on the edge of the scan. (Default is False)  
+  det1_sig_t0                    : det1's true first event time 
+  det2_sig_t0                    : det2's true first event time 
 """
 
 import logging
@@ -45,29 +46,28 @@ class LikelihoodScanToDts(Node):
       raise TypeError('out_key must be a list or tuple of detector names')
     self.out_key = tuple(out_key)
     self.reference_time = reference_time
+
+    # Optional: 
     self.lag_sign = float(kwargs.pop('lag_sign', -1.0))
-    self.sigma_fudge = float(kwargs.pop('sigma_fudge', 1.0))
-    self.min_variance = float(kwargs.pop('min_variance', 1.0e-6))
-    self.variance_mode = kwargs.pop('variance_mode', 'detector_db')
+    self.sigma_fudge = float(kwargs.pop('sigma_fudge', 1.0)) 
+    self.min_variance = float(kwargs.pop('min_variance', 1.0e-6)) # IceCube vs SuperK standard error : ~ 1.7 ms
+    self.variance_mode = kwargs.pop('variance_mode', 'plot')
     self.covariance_mode = kwargs.pop('covariance_mode', 'detector_db')
     self.detector_location = kwargs.pop('detector_location', None)
-    self.bias = kwargs.pop('bias', 0.0)
+    self.bias = float(kwargs.pop('bias',0.0))
     self.allow_boundary = kwargs.pop('allow_boundary', False)
-
-    if self.covariance_mode not in ('diagonal', 'detector_db', 'split', 'first', 'second'):
-      raise ValueError(
-          'covariance_mode must be diagonal, detector_db, split, first, or second')
+    self.det1_sig_t0 = kwargs.pop('det1_sig_t0', None)
+    self.det2_sig_t0 = kwargs.pop('det2_sig_t0', None)
 
     self.db = None
     if self.covariance_mode == 'detector_db':
       if self.detector_location is None:
-        raise ValueError(
-            'detector_location is required when covariance_mode is detector_db')
+        raise ValueError('detector_location is required when covariance_mode is detector_db')
       self.db = DetectorDB(self.detector_location)
 
     super().__init__(**kwargs)
 
-  # reference time / bias:
+  # Retreive reference time:
   def retrieve_value(self, data, value_or_field):
     if isinstance(value_or_field, numbers.Number):
       value = float(value_or_field)
@@ -84,6 +84,7 @@ class LikelihoodScanToDts(Node):
     if not valid or not isinstance(results, dict):
       return None, None
     if ('possible_time_lag_list' not in results or 'log_likelihood_list' not in results):
+      raise ValueError('No lag and log likelihood list')
       return None, None
 
     # ensure good format:
@@ -102,7 +103,7 @@ class LikelihoodScanToDts(Node):
 
     # 2nd check:
     if len(lags) == 0:
-      raise ValueError('Invalid data after cleaning')
+      raise ValueError('No valid data after cleaning...')
       return None, None
 
     order = np.argsort(lags)
@@ -134,6 +135,7 @@ class LikelihoodScanToDts(Node):
 
   # calculate the variance of the time lag
   def variance_calculator(self, lags, likelihoods, index_max):
+    # Try 2nd derivative method: 
     if self.variance_mode == 'plot':
       if 0 < index_max < len(lags) - 1:
         low = max(0,index_max-10)
@@ -149,13 +151,14 @@ class LikelihoodScanToDts(Node):
               standard_error = (-second_derivative) ** (-0.5)
               if np.isfinite(standard_error) and standard_error > 0.0:
                 variance = standard_error ** 2 
-                return float(variance), 'curvature'
+                return float(variance), '2nd derivative method'
           except (FloatingPointError, ValueError, np.linalg.LinAlgError):
             logging.debug('%s: local likelihood fit failed', self.name)
 
+      # If 2nd derivative method failed, then use 0.5 method: 
       variance = self.log_half_method(lags, likelihoods, index_max)
       if variance is not None and np.isfinite(variance) and variance > 0.0:
-        return float(variance), 'delta_log_likelihood'
+        return float(variance), '0.5 method'
 
       if len(lags) > 1:
         spacing = np.diff(np.unique(lags))
@@ -176,7 +179,7 @@ class LikelihoodScanToDts(Node):
   def covariance_terms(self, variance):
     sigma = np.sqrt(variance)
     
-    # Fake / Testing case:
+    # Trivial:
     if self.covariance_mode == 'diagonal':
       # Treat detector-pair lag estimates as independent.
       # DiffPointing will therefore set all off-diagonal covariance-matrix elements to zero.
@@ -186,6 +189,7 @@ class LikelihoodScanToDts(Node):
     # The detector database is only used to determine the relative contribution
     # from detector 1 and detector 2.
     if self.covariance_mode == 'detector_db':
+      # Distributing sigma according to the timing uncertainites
       det1 = self.db.get(self.out_key[0])
       det2 = self.db.get(self.out_key[1])
 
@@ -195,11 +199,18 @@ class LikelihoodScanToDts(Node):
       database_sigma = np.sqrt(det1.sigma ** 2 + det2.sigma ** 2)
       if database_sigma <= 0.0:
         raise ValueError('Invalid detector sigma from detector_location')
-
-      # fractional contribution: 
+      
       dsig1 = sigma * det1.sigma / database_sigma
-      dsig2 = -sigma * det2.sigma / database_sigma
+      dsig2 = - sigma * det2.sigma / database_sigma 
+
+      return dsig1, dsig2 
+
+    if self.covariance_mode == 'square_root':
+      # \Delta t = t_1 - t_2 
+      dsig1 = sigma 
+      dsig2 = -sigma 
       return dsig1, dsig2
+
 
   def alert(self, data):
     lags, likelihoods = self.retrieve_scan_results(data)
@@ -210,9 +221,23 @@ class LikelihoodScanToDts(Node):
     if not valid:
       return False
     
-    bias, valid = self.retrieve_value(data, self.bias)
-    if not valid:
-      return False
+    if self.det1_sig_t0 is not None and isinstance(self.det1_sig_t0, (str,tuple,list)):
+      det1_t0, flag = fetch_field(data, self.det1_sig_t0)
+      if not flag:
+        logging.error('{}: {} not found in payload'.format(self.name, self.det1_sig_t0))
+        return False
+    else: 
+      det1_t0 = None 
+
+    if self.det2_sig_t0 is not None and isinstance(self.det2_sig_t0, (str,tuple,list)):
+      det2_t0, flag = fetch_field(data, self.det2_sig_t0)
+      if not flag:
+        logging.error('{}: {} not found in payload'.format(self.name, self.det2_sig_t0))
+        return False
+    else: 
+      det2_t0 = None 
+    
+    true_lag = det1_t0 - det2_t0 
 
     index_max = int(np.nanargmax(likelihoods))
     if (index_max == 0 or index_max == len(lags) - 1) and not self.allow_boundary:
@@ -238,16 +263,21 @@ class LikelihoodScanToDts(Node):
     t1 = reference_time
     t2 = reference_time
     dsig1, dsig2 = self.covariance_terms(variance)
+    raw_pull = dt - true_lag 
+    normalised_pull = raw_pull / np.sqrt(variance)
 
     dts = {self.out_key: {'dt': dt,
                           't1': t1,
                           't2': t2,
-                          'bias': bias,
                           'var': variance,
+                          'bias':self.bias,
+                          'rms': np.sqrt(variance), # standard error
                           'dsig1': dsig1,
                           'dsig2': dsig2,
-                          'rms': np.sqrt(variance),
                           'best_lag': best_lag,
+                          'true_lag': true_lag, 
+                          'raw_pull': raw_pull, 
+                          'normalised_pull': normalised_pull,
                           'variance_method': variance_method}}
     
     store_field(data, self.out_field, dts)

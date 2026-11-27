@@ -22,25 +22,11 @@ source "${VENV_ACTIVATE}"
 mkdir -p output logs .mplconfig
 export MPLCONFIGDIR="${PROJECT_ROOT}/.mplconfig"
 
-echo "Started batch at: $(date)"
-echo "Job ID: ${JOB_ID}"
-echo "Trials in this job: ${TRIALS_PER_JOB}"
-
 for ((OFFSET = 0; OFFSET < TRIALS_PER_JOB; OFFSET++)); do
   TRIAL_ID=$((START_TRIAL + OFFSET))
   SEED=$((BASE_SEED + TRIAL_ID))
-  TRIAL_START=$SECONDS
-
-  echo "---------------------------------------"
-  echo "Starting trial ID ${TRIAL_ID}, seed ${SEED} at $(date)"
 
   python3 "${PROJECT_ROOT}/snewpdag/data/Main_single_test_poisson_likelihood_v8.py" \
     --seed "${SEED}" \
     "$@"
-
-  echo "Finished trial ID ${TRIAL_ID} in $((SECONDS - TRIAL_START)) seconds"
 done
-
-echo "---------------------------------------"
-echo "Finished batch at: $(date)"
-echo "Total batch elapsed seconds: $((SECONDS - JOB_START))"

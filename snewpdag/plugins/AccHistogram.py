@@ -4,13 +4,15 @@ AccHistogram - accumulate histogram
 Arguments:
   in_field: name of input field to accumulate
   out_field: name of output field on report
+  nbins: optional initial number of bins (default 0: infer from first alert).
+    Specify the map size to report an all-zero map even with no alerts.
 
 Input payload:
   in_field: histogram to add.
   Consumes alert.
 
 Output payload (report only):
-  out_field: normalized histogram
+  out_field: sum of input histograms (not normalized)
 """
 import logging
 import numpy as np
@@ -19,7 +21,7 @@ from snewpdag.dag import Node
 
 class AccHistogram(Node):
   def __init__(self, in_field, out_field, **kwargs):
-    self.m = np.array([])
+    self.m = np.zeros(kwargs.pop('nbins', 0))
     self.in_field = in_field
     self.out_field = out_field
     super().__init__(**kwargs)
@@ -37,4 +39,3 @@ class AccHistogram(Node):
   def report(self, data):
     data[self.out_field] = self.m
     return data
-
