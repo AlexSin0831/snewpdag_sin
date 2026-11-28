@@ -12,7 +12,9 @@ configuration:
 The map rescales finite log likelihoods from 0 (lowest) to 100 (highest).
 When all finite log likelihoods are equal, their pixels get 100.
 Missing pixels and non-finite log likelihoods are marked with healpy.UNSEEN.
+
 relative_likelihood = exp(logL - max(logL)); it is not a normalized probability.
+
 For likelihood_ratio, require a complete, finite scan and return the statistic
 2 * (max(logL) - logL) and the tied best-fit pixels in map_zeroes.
 """
@@ -45,15 +47,15 @@ class LikelihoodScanToSkymap(Node):
 
         if 'pixel_list' in scan and 'log_likelihood_list' in scan:
             pixels = np.asarray(scan['pixel_list'])
-            likelihoods = np.asarray(scan['log_likelihood_list'], dtype=np.float64)
+            log_likelihoods = np.asarray(scan['log_likelihood_list'], dtype=np.float64)
         elif 'pixel' in scan and 'log_likelihood' in scan:
             pixels = np.asarray([scan['pixel']])
-            likelihoods = np.asarray([scan['log_likelihood']], dtype=np.float64)
+            log_likelihoods = np.asarray([scan['log_likelihood']], dtype=np.float64)
         else:
             logging.error('%s: Expected pixels and log likelihoods.', self.name)
             return False
 
-        if (pixels.ndim != 1 or pixels.shape != likelihoods.shape
+        if (pixels.ndim != 1 or pixels.shape != log_likelihoods.shape
                 or not np.issubdtype(pixels.dtype, np.integer)):
             logging.error('%s: Expected one log likelihood per integer pixel.', self.name)
             return False
@@ -70,12 +72,12 @@ class LikelihoodScanToSkymap(Node):
             logging.error('%s: Pixel numbers must be unique and within the skymap.', self.name)
             return False
 
-        finite = np.isfinite(likelihoods)
+        finite = np.isfinite(log_likelihoods)
         if self.mode == 'likelihood_ratio':
             if pixels.size != npix or not finite.all():
                 logging.warning('%s: Confidence calibration requires a complete, finite scan.', self.name)
                 return False
-            statistic = 2 * (likelihoods.max() - likelihoods)
+            statistic = 2 * (log_likelihoods.max() - log_likelihoods)
             if not np.isfinite(statistic).all():
                 logging.warning('%s: Non-finite likelihood-ratio statistic.', self.name)
                 return False
@@ -90,7 +92,7 @@ class LikelihoodScanToSkymap(Node):
             return False
 
         skymap = np.full(npix, hp.UNSEEN)
-        finite_likelihoods = likelihoods[finite]
+        finite_likelihoods = log_likelihoods[finite]
         if self.mode == 'delta_log_likelihood':
             skymap[pixels[finite]] = finite_likelihoods - np.max(finite_likelihoods)
         elif self.mode == 'relative_likelihood':

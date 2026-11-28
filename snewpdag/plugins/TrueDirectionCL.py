@@ -14,7 +14,11 @@ Arguments (all optional):
 When truth/true_sn_nside is present, its resolution must match the input map.
 The pixel-center approximation is inherited from the input map.  Alerts with
 invalid inputs are consumed; reset, revoke, and report pass through normally.
+
+true_cl = chi2.sf(T_true, df=2) = 1 - F(T_true)
+e.g. T_true = 4.605, then F(T_true) = 0.9, then the confidence level is 0.1
 """
+
 import logging
 import math
 import numbers
