@@ -4,6 +4,7 @@ Pick what you want to do. All commands start from the repository root, where `RE
 
 | I want to… | Go to |
 | --- | --- |
+| See which analysis nodes the workflow uses | [Analysis flowchart](#analysis-flowchart) |
 | Set up Python for the first time | [A. Set up Python](#a-set-up-python) |
 | See the sky map for one simulated burst | [B. Run one burst](#b-run-one-burst) |
 | Run a few trials and check the outputs locally | [C. Run a small Monte Carlo](#c-run-a-small-monte-carlo) |
@@ -13,6 +14,53 @@ Pick what you want to do. All commands start from the repository root, where `RE
 | Understand the maps and confidence scores | [G. Read the results](#g-read-the-results) |
 
 **What the workflow does:** It simulates a burst in IceCube, Super-Kamiokande, SNO+, and JUNO. Each candidate sky pixel predicts a different set of arrival delays. If a detector should see the burst 10 ms after IceCube, the workflow shifts its data 10 ms earlier to line it up. It smooths the aligned data and puts all four signals on a common time grid. The [joint Poisson model](../snewpdag/plugins/GeneralisedPoisson4.py) integrates over an unknown signal intensity shared by the four detectors in each time bin. The pixel with the highest score (log-likelihood) is the best fit. Monte Carlo trials repeat this process to check how often the fitted confidence region contains the known source.
+
+## Analysis flowchart
+
+The boxes use node names from the [single-trial configuration](../snewpdag/data/generalised_poisson_config_single_toy.csv) and the [Monte Carlo configuration](../snewpdag/data/generalised_poisson_config_mc_toy.csv). Both use the same four-detector fit. The chart leaves out the diagnostic CSV steps to focus on the analysis.
+
+```mermaid
+flowchart TD
+    control["Control (Pass)"] --> truth["SN-times (gen.TrueTimes)"]
+    truth --> setup["SN (Write)"]
+    setup --> simulate["Generate IceCube, Super-K, SNO+, and JUNO data"]
+    simulate --> lagArray["Lag_array (TimeLagArray)"]
+    lagArray --> smooth["Smooth_Histograms"]
+    smooth --> like["Like (GeneralisedPoisson4)"]
+
+    subgraph single["Single-trial maps"]
+        rawSky["Skymap"] --> rawPlot["Map (Mollview)"]
+        relativeSky["Relative_skymap"] --> relativePlot["Relative_map (Mollview)"]
+    end
+
+    subgraph monteCarlo["Monte Carlo job"]
+        ratio["LR_Map (LR = 'likelihood ratio')"] --> trueCl["TrueCL_Value (TrueDirectionCL)"]
+        trueCl --> probMap["Prob_Map (Chi2Prob)"]
+        probMap --> probSum["ProbMap_Acc"]
+        trueCl --> bestCounts["Point_Count"]
+        trueCl --> clValues["TrueCL_Values"]
+        clValues --> clTrials["TrueCL_Trials"]
+        probSum --> mcOutput["MC_Output (MCOutput)"]
+        bestCounts --> mcOutput
+        clTrials --> mcOutput
+        mcOutput --> archive[("mc_results.npz")]
+    end
+
+    like --> rawSky
+    like --> relativeSky
+    like --> ratio
+    archive --> merge["merge_poisson_mc.py"]
+    merge --> summary(["Summary plots and tables"])
+```
+
+| Part of the chart | What the nodes do |
+| --- | --- |
+| Simulate the detector data | `SN-times` calculates the true arrival times. The grouped detector step creates an IceCube histogram (`ops.NewHist1D`) and time series for the other three detectors (`ops.NewTimeSeries`), then adds background (`gen.Uniform`) and signal (`gen.GenTimeDist_IceCube` or `gen.GenTimeDist`). |
+| Scan the sky | `Lag_array` predicts the three delays relative to IceCube at each pixel. `Smooth_Histograms` (`FourTimeSeriesTo4Hist_Smoothing_Toy`) applies those delays and bins the four smoothed signals. `Like` computes their joint log likelihood at each pixel. |
+| Inspect a single trial | `Skymap` and `Relative_skymap` both use `LikelihoodScanToSkymap`. They show the same fit on two scales: rescaled log likelihood and relative likelihood. |
+| Summarize many trials | `LR_Map` uses `LikelihoodScanToSkymap` in `likelihood_ratio` mode. `TrueCL_Value` reads the confidence score at the simulated true pixel. `Prob_Map` normalizes the pixel weights; `ProbMap_Acc` sums them across trials. `Point_Count` counts best-fit pixels, and the two `TrueCL` accumulators save scores and trial IDs. |
+
+`MC_Output` writes one archive per job. The merge script runs after SNEWPDAG, either automatically for a local run ([C](#c-run-a-small-monte-carlo)) or after the Oxford jobs finish ([F](#f-merge-completed-jobs)). It produces the confidence histogram, mean probability map, and best-fit count map.
 
 ## A. Set up Python
 
