@@ -4,7 +4,7 @@ executable = $(project_root)/bash/run_poisson_v8_mc_multiple.sh
 
 arguments = $(Process) 5 \
   --det1 SuperK \
-  --det2 LVD \
+  --det2 SNOPLUS \
   --true-lag 0.022 \
   --hist-bin-width 0.002 \
   --window-size 9.2 \
@@ -14,13 +14,9 @@ arguments = $(Process) 5 \
   --hist1-ic \
   --smoothing \
   --toy \
-  --sigma-gnd 0.005 \
-  --rise-constant 0.02 \
-  --fall-constant 2.0 \
-  --frac-rise 0.5 \
-  --frac-fall 0.5 \
-  --no-mean-correction \
-  --run-name superk-lvd-test1000_lag0p022_binwidth0p002_v8_gnd_smoothing
+  --sigma-gnd 0.01 \
+  --impact-range 0.05 \
+  --run-name superk-snoplus-lag0p022_binwidth0p002_gnd0p01_smoothing_v8
 
 output = $(project_root)/logs/poisson_v8_batch5.$(Cluster).$(Process).out
 error  = $(project_root)/logs/poisson_v8_batch5.$(Cluster).$(Process).err
